@@ -49,6 +49,8 @@
   .fam { color: var(--muted); font-size: 12px; }
   .err { color: var(--fail); }
   footer { color: var(--muted); font-size: 12px; margin-top: 28px; }
+  .vd { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; color: #fff; }
+  .card.hl .v { color: var(--fail); }
 </style>
 </head>
 <body>
@@ -56,6 +58,7 @@
   <h1>Gemini 4 Neon (thinking high) · pass@5 · live</h1>
   <div class="sub" id="upd">Loading…</div>
   <div class="cards" id="top"></div>
+  <div class="sub">A task <b>fails</b> when 3 or more of Neon's 5 graded tries did not score 1.0 (decided as soon as the third one is graded). It <b>passes</b> when 3 or more scored 1.0; until then it is open.</div>
 
   <h2>Code tasks: 125 tasks × 5 tries</h2>
   <div class="sub">Of the 188 headline tasks: batch 1 = the 60 non-design and 15 design tasks every model found hardest; batch 2 (started 08:23 UTC) = the next 40 non-design and 10 design. Other models' columns: tries solved / tries on record.</div>
@@ -88,6 +91,10 @@ function card(v, k) { return `<div class="card"><div class="v">${v}</div><div cl
 function bar(el, parts, total) {
   el.innerHTML = parts.filter(p => p[0] > 0).map(p => `<span class="${p[1]}" style="width:${(100 * p[0] / total).toFixed(2)}%" title="${p[2]}: ${p[0]}"></span>`).join("");
 }
+function vdCell(t) {
+  const cls = t.verdict === "failed" ? "s-fail" : t.verdict === "passed" ? "s-ok" : "s-wait";
+  return `<span class="vd ${cls}" title="${t.fails} tries not solved, ${t.solves} solved">${t.verdict}</span>`;
+}
 function codeCell(t) {
   if (!t) return `<div class="t s-wait"></div>`;
   if (!t.counts && t.state !== "running" && t.state !== "starting" && t.state !== "grading" && t.excluded)
@@ -115,6 +122,9 @@ function render(d) {
   const running = (cs.running || 0) + (cs.starting || 0) + (cs.grading || 0);
   const graded = cs.graded || 0;
   document.getElementById("top").innerHTML =
+    `<div class="card hl"><div class="v">${c.tasks_failed} / ${c.n_tasks}</div><div class="k">code tasks failed (≥3 of 5 not solved)</div></div>` +
+    `<div class="card hl"><div class="v">${g.tasks_failed} / ${g.n_tasks}</div><div class="k">GUI tasks failed (≥3 of 5 not solved)</div></div>` +
+    card(`${c.tasks_passed} · ${g.tasks_passed}`, "tasks passed (code · GUI)") + card(`${c.tasks_open} · ${g.tasks_open}`, "tasks still open (code · GUI)") +
     card(`${graded} / ${c.planned}`, "code tries graded") + card(`${g.uploaded} / 125`, "GUI runs graded") +
     card(money(d.cost_total), "model spend so far") + card(d.final ? "done" : "running", "batch");
   document.getElementById("codecards").innerHTML =
@@ -123,13 +133,13 @@ function render(d) {
   const excluded = c.tasks.reduce((a, t) => a + t.tries.filter(x => !x.counts && x.excluded && !["running","starting","grading"].includes(x.state)).length, 0);
   bar(document.getElementById("codebar"), [[graded, "s-ok", "graded"], [running, "s-run", "running"], [excluded, "s-warn", "infrastructure failure"], [Math.max(0, c.planned - graded - running - excluded), "s-wait", "queued"]], c.planned);
   const refNames = ["GPT-6 Astra", "Claude Opus 5.5", "Gemini 4 Argon", "Gemini 4 Argon high"];
-  let h = `<tr><th>Task</th><th>Family</th>${refNames.map(n => `<th>${n.replace("Gemini 4 ", "").replace("Claude ", "").replace("GPT-6 ", "")}</th>`).join("")}<th>Neon tries</th><th>Neon solved</th></tr>`;
+  let h = `<tr><th>Task</th><th>Family</th>${refNames.map(n => `<th>${n.replace("Gemini 4 ", "").replace("Claude ", "").replace("GPT-6 ", "")}</th>`).join("")}<th>Neon tries</th><th>Neon solved</th><th>Task verdict</th></tr>`;
   for (const t of c.tasks) {
     const tries = t.tries.slice(0, 7);
     while (tries.length < 5) tries.push(null);
     h += `<tr><td>${esc(t.task)}</td><td class="fam">${esc(t.family)}${t.tier === "extended" ? " · ext" : ""}${t.batch === 2 ? " · b2" : ""}</td>` +
       refNames.map(n => `<td class="num muted">${t.ref[n] != null ? t.ref[n] + "/3" : "–"}</td>`).join("") +
-      `<td><div class="tries">${tries.map(codeCell).join("")}</div></td><td class="num">${t.neon}</td></tr>`;
+      `<td><div class="tries">${tries.map(codeCell).join("")}</div></td><td class="num">${t.neon}</td><td>${vdCell(t)}</td></tr>`;
   }
   document.getElementById("codet").innerHTML = h;
   const ph = g.phases || {}, gnot = ph["not started"] || 0;
@@ -139,12 +149,12 @@ function render(d) {
     card(grun, "GUI runs live") + card(g.solved_runs, "GUI runs solved") + card(gcrash, "runs with a restarted attempt") + card(money(g.cost), "GUI spend");
   bar(document.getElementById("guibar"), [[g.uploaded, "s-ok", "graded"], [grun, "s-run", "live"], [gnot, "s-wait", "not started"]], 125);
   const gref = ["GPT-6.1 Sol", "Claude Opus 5.5", "Gemini 4 Argon"];
-  let gh = `<tr><th>Task</th>${gref.map(n => `<th>${n.replace("Gemini 4 ", "").replace("Claude ", "").replace("GPT-6.1 ", "")}</th>`).join("")}<th>p1</th><th>p2</th><th>p3</th><th>p4</th><th>p5</th><th>Neon solved</th></tr>`;
+  let gh = `<tr><th>Task</th>${gref.map(n => `<th>${n.replace("Gemini 4 ", "").replace("Claude ", "").replace("GPT-6.1 ", "")}</th>`).join("")}<th>p1</th><th>p2</th><th>p3</th><th>p4</th><th>p5</th><th>Neon solved</th><th>Task verdict</th></tr>`;
   for (const t of g.tasks) {
     const argon = t.ref["Gemini 4 Argon"] ?? t.ref["Gemini 4 Argon (1k steps)"];
     gh += `<tr><td>${esc(t.t)} <span class="fam">${esc(t.slug.replace(/_/g, " "))}</span></td>` +
       `<td class="num muted">${t.ref["GPT-6.1 Sol"] ?? "–"}</td><td class="num muted">${t.ref["Claude Opus 5.5"] ?? "–"}</td><td class="num muted">${argon ?? "–"}</td>` +
-      t.runs.map(r => `<td>${guiCell(r)}</td>`).join("") + `<td class="num">${t.neon}</td></tr>`;
+      t.runs.map(r => `<td>${guiCell(r)}</td>`).join("") + `<td class="num">${t.neon}</td><td>${vdCell(t)}</td></tr>`;
   }
   document.getElementById("guit").innerHTML = gh;
 }
