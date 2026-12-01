@@ -67,8 +67,14 @@
   <div class="legend"><span><i class="dot s-ok"></i>solved</span><span><i class="dot s-fail"></i>graded, not solved (score shown)</span><span><i class="dot s-run"></i>running / grading</span><span><i class="dot s-wait"></i>queued</span><span><i class="dot s-warn"></i>infrastructure failure (not counted)</span></div>
   <div class="tablewrap"><table id="codet"></table></div>
 
+  <h2>New long-horizon tasks: 10 tasks × 5 tries</h2>
+  <div class="sub">Ten new long-horizon assembly tasks (lhn-001 to lhn-010, added 1 Dec), from a project not used for long-horizon tasks before: model every fabricated piece of a real steel framing bay (39–62 pieces) from scanned erection, shop and part drawings, placed in the structure frame. Same grader as the 188's long-horizon tasks. No other model has run them yet. Not counted in the 125 above.</div>
+  <div class="cards" id="lhncards"></div>
+  <div class="bar" id="lhnbar"></div>
+  <div class="tablewrap"><table id="lhnt"></table></div>
+
   <h2>GUI tasks: 25 rebuild tasks × 5 runs</h2>
-  <div class="sub">FreeCAD rebuild tasks where Gemini 4 Argon and the other models did worst. One VM per run, 1,500-step cap. Cells: steps, then the score once graded.</div>
+  <div class="sub">FreeCAD rebuild tasks where Gemini 4 Argon and the other models did worst. One VM per run, 1,500-step cap. Since 1 Dec 16:50 UTC each run pauses when it reaches 1,200 steps (owner's call); a paused run continues from the same step when resumed. Cells: steps, then the score once graded.</div>
   <div class="cards" id="guicards"></div>
   <div class="bar" id="guibar"></div>
   <div class="tablewrap"><table id="guit"></table></div>
@@ -124,6 +130,7 @@ function render(d) {
   document.getElementById("top").innerHTML =
     `<div class="card hl"><div class="v">${c.tasks_failed} / ${c.n_tasks}</div><div class="k">code tasks failed (≥3 of 5 not solved)</div></div>` +
     `<div class="card hl"><div class="v">${g.tasks_failed} / ${g.n_tasks}</div><div class="k">GUI tasks failed (≥3 of 5 not solved)</div></div>` +
+    (d.lhn ? `<div class="card hl"><div class="v">${d.lhn.tasks_failed} / ${d.lhn.n_tasks}</div><div class="k">new long-horizon tasks failed</div></div>` : "") +
     card(`${c.tasks_passed} · ${g.tasks_passed}`, "tasks passed (code · GUI)") + card(`${c.tasks_open} · ${g.tasks_open}`, "tasks still open (code · GUI)") +
     card(`${graded} / ${c.planned}`, "code tries graded") + card(`${g.uploaded} / 125`, "GUI runs graded") +
     card(money(d.cost_total), "model spend so far") + card(d.final ? "done" : "running", "batch");
@@ -142,6 +149,25 @@ function render(d) {
       `<td><div class="tries">${tries.map(codeCell).join("")}</div></td><td class="num">${t.neon}</td><td>${vdCell(t)}</td></tr>`;
   }
   document.getElementById("codet").innerHTML = h;
+  const l = d.lhn;
+  if (l && l.tasks) {
+    const ls = l.states || {};
+    const lrun = (ls.running || 0) + (ls.starting || 0) + (ls.grading || 0), lgr = ls.graded || 0;
+    const lexc = l.tasks.reduce((a, t) => a + t.tries.filter(x => !x.counts && x.excluded && !["running","starting","grading"].includes(x.state)).length, 0);
+    document.getElementById("lhncards").innerHTML =
+      `<div class="card hl"><div class="v">${l.tasks_failed} / ${l.n_tasks}</div><div class="k">new tasks failed (≥3 of 5 not solved)</div></div>` +
+      card(`${l.tasks_passed} · ${l.tasks_open}`, "passed · still open") + card(`${lgr} / ${l.planned}`, "tries graded") +
+      card(lrun, "tries running") + card(l.solved_tries, "tries solved") + card(money(l.cost), "spend");
+    bar(document.getElementById("lhnbar"), [[lgr, "s-ok", "graded"], [lrun, "s-run", "running"], [lexc, "s-warn", "infrastructure failure"], [Math.max(0, l.planned - lgr - lrun - lexc), "s-wait", "queued"]], l.planned);
+    let lh = `<tr><th>Task</th><th>Structure</th><th>Pieces</th><th>Neon tries</th><th>Neon solved</th><th>Task verdict</th></tr>`;
+    for (const t of l.tasks) {
+      const tries = t.tries.slice(0, 7);
+      while (tries.length < 5) tries.push(null);
+      lh += `<tr><td>${esc(t.task)}</td><td class="fam">${esc(t.structure || "")}</td><td class="num">${t.n_pieces ?? "–"}</td>` +
+        `<td><div class="tries">${tries.map(codeCell).join("")}</div></td><td class="num">${t.neon}</td><td>${vdCell(t)}</td></tr>`;
+    }
+    document.getElementById("lhnt").innerHTML = lh;
+  }
   const ph = g.phases || {}, gnot = ph["not started"] || 0;
   const grun = 125 - gnot - g.uploaded;
   const gcrash = g.tasks.reduce((a, t) => a + t.runs.filter(r => (r.crashed || 0) > 0).length, 0);
