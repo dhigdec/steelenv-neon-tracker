@@ -69,6 +69,7 @@
 
   <h2>New long-horizon tasks: 10 tasks × 5 tries</h2>
   <div class="sub">Ten new long-horizon assembly tasks (lhn-001 to lhn-010, added 1 Dec), from a project not used for long-horizon tasks before: model every fabricated piece of a real steel framing bay (39–62 pieces) from scanned erection, shop and part drawings, placed in the structure frame. Same grader as the 188's long-horizon tasks. No other model has run them yet. Not counted in the 125 above.</div>
+  <div class="sub" id="lhnnote"></div>
   <div class="cards" id="lhncards"></div>
   <div class="bar" id="lhnbar"></div>
   <div class="tablewrap"><table id="lhnt"></table></div>
@@ -130,7 +131,7 @@ function render(d) {
   document.getElementById("top").innerHTML =
     `<div class="card hl"><div class="v">${c.tasks_failed} / ${c.n_tasks}</div><div class="k">code tasks failed (≥3 of 5 not solved)</div></div>` +
     `<div class="card hl"><div class="v">${g.tasks_failed} / ${g.n_tasks}</div><div class="k">GUI tasks failed (≥3 of 5 not solved)</div></div>` +
-    (d.lhn ? `<div class="card hl"><div class="v">${d.lhn.tasks_failed} / ${d.lhn.n_tasks}</div><div class="k">new long-horizon tasks failed</div></div>` : "") +
+    (d.lhn ? `<div class="card hl"><div class="v">${d.lhn.tasks_failed} / ${d.lhn.n_tasks}</div><div class="k">new long-horizon tasks failed${d.lhn.tasks_failed_regraded != null ? ` (re-graded: ${d.lhn.tasks_failed_regraded} / ${d.lhn.n_tasks})` : ""}</div></div>` : "") +
     card(`${c.tasks_passed} · ${g.tasks_passed}`, "tasks passed (code · GUI)") + card(`${c.tasks_open} · ${g.tasks_open}`, "tasks still open (code · GUI)") +
     card(`${graded} / ${c.planned}`, "code tries graded") + card(`${g.uploaded} / 125`, "GUI runs graded") +
     card(money(d.cost_total), "model spend so far") + card(d.final ? "done" : "running", "batch");
@@ -154,17 +155,28 @@ function render(d) {
     const ls = l.states || {};
     const lrun = (ls.running || 0) + (ls.starting || 0) + (ls.grading || 0), lgr = ls.graded || 0;
     const lexc = l.tasks.reduce((a, t) => a + t.tries.filter(x => !x.counts && x.excluded && !["running","starting","grading"].includes(x.state)).length, 0);
+    const rg = l.solved_tries_regraded != null;
+    document.getElementById("lhnnote").innerHTML = rg ? `<b>Re-graded ${esc(l.regrade_date || "")}:</b> ${esc(l.regrade_note || "")} Official grades are shown first; the re-grade sits beside them.` : "";
     document.getElementById("lhncards").innerHTML =
-      `<div class="card hl"><div class="v">${l.tasks_failed} / ${l.n_tasks}</div><div class="k">new tasks failed (≥3 of 5 not solved)</div></div>` +
-      card(`${l.tasks_passed} · ${l.tasks_open}`, "passed · still open") + card(`${lgr} / ${l.planned}`, "tries graded") +
-      card(lrun, "tries running") + card(l.solved_tries, "tries solved") + card(money(l.cost), "spend");
+      `<div class="card hl"><div class="v">${l.tasks_failed} / ${l.n_tasks}</div><div class="k">new tasks failed (≥3 of 5 not solved), official</div></div>` +
+      (rg ? card(`${l.tasks_failed_regraded} / ${l.n_tasks}`, "new tasks failed, re-graded") : "") +
+      card(`${l.tasks_passed} · ${l.tasks_open}`, "passed · still open (official)") +
+      (rg ? card(`${l.tasks_passed_regraded} · ${l.tasks_open_regraded}`, "passed · still open (re-graded)") : "") +
+      card(`${lgr} / ${l.planned}`, "tries graded") + card(lrun, "tries running") +
+      card(rg ? `${l.solved_tries} → ${l.solved_tries_regraded}` : l.solved_tries, rg ? "tries solved: official → re-graded" : "tries solved") +
+      (rg ? card(`${l.tasks_proved} / ${l.n_tasks}`, "tasks proved solvable") : "") + card(money(l.cost), "spend");
     bar(document.getElementById("lhnbar"), [[lgr, "s-ok", "graded"], [lrun, "s-run", "running"], [lexc, "s-warn", "infrastructure failure"], [Math.max(0, l.planned - lgr - lrun - lexc), "s-wait", "queued"]], l.planned);
-    let lh = `<tr><th>Task</th><th>Structure</th><th>Pieces</th><th>Neon tries</th><th>Neon solved</th><th>Task verdict</th></tr>`;
+    let lh = `<tr><th>Task</th><th>Structure</th><th>Pieces</th><th>Neon tries (official)</th><th>Solved</th><th>Verdict</th>` +
+      (rg ? `<th>Re-graded tries</th><th>Solved</th><th>Verdict</th><th>Solvability</th>` : "") + `</tr>`;
     for (const t of l.tasks) {
       const tries = t.tries.slice(0, 7);
       while (tries.length < 5) tries.push(null);
+      const rtries = tries.map(x => x && x.regraded != null ? codeCell(Object.assign({}, x, {reward: x.regraded})) : codeCell(x));
       lh += `<tr><td>${esc(t.task)}</td><td class="fam">${esc(t.structure || "")}</td><td class="num">${t.n_pieces ?? "–"}</td>` +
-        `<td><div class="tries">${tries.map(codeCell).join("")}</div></td><td class="num">${t.neon}</td><td>${vdCell(t)}</td></tr>`;
+        `<td><div class="tries">${tries.map(codeCell).join("")}</div></td><td class="num">${t.neon}</td><td>${vdCell(t)}</td>` +
+        (rg ? `<td><div class="tries">${rtries.join("")}</div></td><td class="num">${t.neon_regraded ?? "–"}</td>` +
+              `<td>${t.verdict_regraded ? vdCell({verdict: t.verdict_regraded, fails: t.fails_regraded, solves: t.solves_regraded}) : "–"}</td>` +
+              `<td class="fam" title="${esc(t.proof || "")}">${esc(t.solvability || "–")}</td>` : "") + `</tr>`;
     }
     document.getElementById("lhnt").innerHTML = lh;
   }
