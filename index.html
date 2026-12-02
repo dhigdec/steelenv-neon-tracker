@@ -85,11 +85,17 @@
   <div class="cards" id="guicards"></div>
   <div class="bar" id="guibar"></div>
   <div class="tablewrap"><table id="guit"></table></div>
+  <h2 id="nath">GUI tasks in native mode: 5 tasks × 3 runs</h2>
+  <div class="sub">Started 2 Dec 09:38 UTC. Same harness (computer-1) in its native Gemini mode: Neon acts through its own function calls (click, type, hotkey, drag and so on) instead of writing each action as JSON text, the format the runs above lost about 75% of their steps to. Five tasks that some model solved in the JSON mode; 3 runs each, 1,500-step cap, no restarts (a run that crashes is stopped). Cells: steps, then the score once graded.</div>
+  <div class="cards" id="natcards"></div>
+  <div class="bar" id="natbar"></div>
+  <div class="tablewrap"><table id="natt"></table></div>
   <footer id="foot">Refreshes every 2 minutes; the data updates every 2 minutes from a control VM in the cloud.</footer>
 </div>
 <script>
 const SRC = "https://api.github.com/repos/dhigdec/steelenv-neon-tracker/contents/status.json?ref=data";
 const RAW = "https://raw.githubusercontent.com/dhigdec/steelenv-neon-tracker/data/status.json";
+const SHA = "https://api.github.com/repos/dhigdec/steelenv-neon-tracker/commits/data";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pct = x => (x * 100).toFixed(1) + "%";
 const money = x => "$" + Number(x || 0).toLocaleString(undefined, {maximumFractionDigits: 0});
@@ -221,11 +227,40 @@ function render(d) {
       t.runs.map(r => `<td>${guiCell(r)}</td>`).join("") + `<td class="num">${t.neon}</td><td>${vdCell(t)}</td></tr>`;
   }
   document.getElementById("guit").innerHTML = gh;
+  const n = d.gui_native;
+  if (n) {
+    const nph = n.phases || {}, nnot = nph["not started"] || 0;
+    const nlive = 15 - nnot - n.uploaded - n.terminated;
+    document.getElementById("natcards").innerHTML =
+      card(nlive, "native runs live") + card(n.solved_runs, "native runs solved") + card(n.terminated, "runs stopped after a crash") + card(money(n.cost), "native-mode spend");
+    bar(document.getElementById("natbar"), [[n.uploaded, "s-ok", "graded"], [nlive, "s-run", "live"], [n.terminated, "s-warn", "stopped after a crash"], [nnot, "s-wait", "not started"]], 15);
+    let nh = `<tr><th>Task</th><th>Sol</th><th>Opus 5.5</th><th>Argon</th><th>Neon, JSON mode</th><th>p1</th><th>p2</th><th>p3</th><th>Neon native solved</th></tr>`;
+    for (const t of n.tasks) {
+      const argon = t.ref["Gemini 4 Argon"] ?? t.ref["Gemini 4 Argon (1k steps)"];
+      nh += `<tr><td>${esc(t.t)} <span class="fam">${esc(t.slug.replace(/_/g, " "))}</span></td>` +
+        `<td class="num muted">${t.ref["GPT-6.1 Sol"] ?? "–"}</td><td class="num muted">${t.ref["Claude Opus 5.5"] ?? "–"}</td><td class="num muted">${argon ?? "–"}</td>` +
+        `<td class="num muted">${t.neon_json ?? "–"}</td>` + t.runs.map(r => `<td>${natCell(r)}</td>`).join("") + `<td class="num">${t.neon}</td></tr>`;
+    }
+    document.getElementById("natt").innerHTML = nh;
+  }
+}
+function natCell(r) {
+  if (!r || r.phase === "not started") return `<div class="gr s-wait">–</div>`;
+  if (r.phase === "terminated") return `<div class="gr s-warn" title="the run crashed or stalled and was stopped (no restarts)">stopped · ${r.steps ?? 0}</div>`;
+  return guiCell(r);
 }
 async function load() {
   try {
-    // the raw file first (no rate limit); the GitHub API (60 requests an hour per address) only as a fallback
-    let r = await fetch(RAW + "?t=" + Date.now(), {cache: "no-store"}).catch(() => null);
+    // the newest data: the data branch's latest commit id (one small API call per refresh, 30 an hour), then the raw file
+    // at that commit, which the raw host's 5-minute cache can't serve stale. If the API says no (60 requests an hour per
+    // address), the raw branch file (up to 5 minutes old), then the API's own copy
+    let r = null;
+    const c = await fetch(SHA, {headers: {Accept: "application/vnd.github.sha"}, cache: "no-store"}).catch(() => null);
+    if (c && c.ok) {
+      const sha = (await c.text()).trim();
+      if (/^[0-9a-f]{40}$/.test(sha)) r = await fetch(RAW.replace("/data/", "/" + sha + "/"), {cache: "no-store"}).catch(() => null);
+    }
+    if (!r || !r.ok) r = await fetch(RAW + "?t=" + Date.now(), {cache: "no-store"}).catch(() => null);
     if (!r || !r.ok) r = await fetch(SRC, {headers: {Accept: "application/vnd.github.raw+json"}, cache: "no-store"});
     if (!r.ok) throw new Error("HTTP " + r.status);
     render(await r.json());
