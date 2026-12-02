@@ -90,6 +90,7 @@
 <script>
 const SRC = "https://api.github.com/repos/dhigdec/steelenv-neon-tracker/contents/status.json?ref=data";
 const RAW = "https://raw.githubusercontent.com/dhigdec/steelenv-neon-tracker/data/status.json";
+const SHA = "https://api.github.com/repos/dhigdec/steelenv-neon-tracker/commits/data";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const pct = x => (x * 100).toFixed(1) + "%";
 const money = x => "$" + Number(x || 0).toLocaleString(undefined, {maximumFractionDigits: 0});
@@ -224,8 +225,16 @@ function render(d) {
 }
 async function load() {
   try {
-    // the raw file first (no rate limit); the GitHub API (60 requests an hour per address) only as a fallback
-    let r = await fetch(RAW + "?t=" + Date.now(), {cache: "no-store"}).catch(() => null);
+    // the newest data: the data branch's latest commit id (one small API call per refresh, 30 an hour), then the raw file
+    // at that commit, which the raw host's 5-minute cache can't serve stale. If the API says no (60 requests an hour per
+    // address), the raw branch file (up to 5 minutes old), then the API's own copy
+    let r = null;
+    const c = await fetch(SHA, {headers: {Accept: "application/vnd.github.sha"}, cache: "no-store"}).catch(() => null);
+    if (c && c.ok) {
+      const sha = (await c.text()).trim();
+      if (/^[0-9a-f]{40}$/.test(sha)) r = await fetch(RAW.replace("/data/", "/" + sha + "/"), {cache: "no-store"}).catch(() => null);
+    }
+    if (!r || !r.ok) r = await fetch(RAW + "?t=" + Date.now(), {cache: "no-store"}).catch(() => null);
     if (!r || !r.ok) r = await fetch(SRC, {headers: {Accept: "application/vnd.github.raw+json"}, cache: "no-store"});
     if (!r.ok) throw new Error("HTTP " + r.status);
     render(await r.json());
