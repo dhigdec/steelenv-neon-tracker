@@ -74,6 +74,12 @@
   <div class="bar" id="lhnbar"></div>
   <div class="tablewrap"><table id="lhnt"></table></div>
 
+  <h2 id="lhxh">More new long-horizon tasks (lhx): 5 tries each</h2>
+  <div class="sub">Built from 1 Dec the same way as the ten above, from further projects never used for long-horizon tasks (project names masked). Each task starts its 5 tries as soon as it passes every gate: reference answer 1.0 directly and through Harbor, legitimate variants 1.0, wrong answers and cheats fail, drawings privacy-scanned. Solvability is proved from the tries, as for the ten above. Not counted above.</div>
+  <div class="cards" id="lhxcards"></div>
+  <div class="bar" id="lhxbar"></div>
+  <div class="tablewrap"><table id="lhxt"></table></div>
+
   <h2>GUI tasks: 25 rebuild tasks × 5 runs</h2>
   <div class="sub">FreeCAD rebuild tasks where Gemini 4 Argon and the other models did worst. One VM per run, 1,500-step cap. Since 1 Dec 16:50 UTC each run pauses when it reaches 1,200 steps (owner's call); a paused run continues from the same step when resumed. Cells: steps, then the score once graded.</div>
   <div class="cards" id="guicards"></div>
@@ -179,6 +185,26 @@ function render(d) {
               `<td class="fam" title="${esc(t.proof || "")}">${esc(t.solvability || "–")}</td>` : "") + `</tr>`;
     }
     document.getElementById("lhnt").innerHTML = lh;
+  }
+  const x = d.lhx;
+  if (x && x.tasks) {
+    const xs = x.states || {};
+    const xrun = (xs.running || 0) + (xs.starting || 0) + (xs.grading || 0), xgr = xs.graded || 0;
+    const xexc = x.tasks.reduce((a, t) => a + t.tries.filter(y => !y.counts && y.excluded && !["running","starting","grading"].includes(y.state)).length, 0);
+    document.getElementById("lhxcards").innerHTML =
+      `<div class="card hl"><div class="v">${x.n_built ?? "–"}</div><div class="k">tasks built so far (target 50)</div></div>` +
+      card(`${x.n_gated ?? "–"} · ${x.n_pending_gates ?? "–"}`, "passed all gates · gates running") +
+      card(`${x.tasks_failed} · ${x.tasks_passed} · ${x.tasks_open}`, "failed · passed · open (≥3 of 5)") +
+      card(`${xgr} / ${x.planned}`, "tries graded") + card(xrun, "tries running") + card(x.solved_tries, "tries solved") + card(money(x.cost), "spend");
+    bar(document.getElementById("lhxbar"), [[xgr, "s-ok", "graded"], [xrun, "s-run", "running"], [xexc, "s-warn", "infrastructure failure"], [Math.max(0, x.planned - xgr - xrun - xexc), "s-wait", "queued"]], x.planned);
+    let xh = `<tr><th>Task</th><th>Structure</th><th>Pieces</th><th>Neon tries</th><th>Solved</th><th>Verdict</th></tr>`;
+    for (const t of x.tasks) {
+      const tries = t.tries.slice(0, 7);
+      while (tries.length < 5) tries.push(null);
+      xh += `<tr><td>${esc(t.task)}</td><td class="fam">${esc(t.structure || "")}</td><td class="num">${t.n_pieces ?? "–"}</td>` +
+        `<td><div class="tries">${tries.map(codeCell).join("")}</div></td><td class="num">${t.neon}</td><td>${vdCell(t)}</td></tr>`;
+    }
+    document.getElementById("lhxt").innerHTML = xh;
   }
   const ph = g.phases || {}, gnot = ph["not started"] || 0;
   const grun = 125 - gnot - g.uploaded;
