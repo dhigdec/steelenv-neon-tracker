@@ -256,6 +256,10 @@ function natSolved(v) {
   return b >= 3 ? `${a}/3` : `${a} of ${b} graded`;
 }
 function natCell(r) {
+  if (r && r.replaces) {   // an approved replacement run (pass 4) in the slot of a run stopped after a FreeCAD crash
+    const inner = r.phase === "not started" ? `<div class="gr s-wait">–</div>` : guiCell(r);
+    return `<div title="p4: replacement for p${r.replaces}, which stopped after a FreeCAD crash">${inner}<div class="muted" style="font-size:11px">p4, replaces p${r.replaces}</div></div>`;
+  }
   if (!r || r.phase === "not started") return `<div class="gr s-wait">–</div>`;
   if (r.phase === "terminated") return `<div class="gr s-warn" title="the run crashed or stalled and was stopped (no restarts)">stopped · ${r.steps ?? 0}</div>`;
   return guiCell(r);
