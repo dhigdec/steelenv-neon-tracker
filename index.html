@@ -85,8 +85,8 @@
   <div class="cards" id="guicards"></div>
   <div class="bar" id="guibar"></div>
   <div class="tablewrap"><table id="guit"></table></div>
-  <h2 id="nath">GUI tasks in native mode: 5 tasks × 3 runs</h2>
-  <div class="sub">Started 2 Dec 09:38 UTC. Same harness (computer-1) in its native Gemini mode: Neon acts through its own function calls (click, type, hotkey, drag and so on) instead of writing each action as JSON text, the format the runs above lost about 75% of their steps to. Five tasks that some model solved in the JSON mode; 3 runs each, 1,500-step cap, no restarts (a run that crashes is stopped). Cells: steps, then the score once graded.</div>
+  <h2 id="nath">GUI tasks in native mode: 30 rebuild tasks × 3 runs</h2>
+  <div class="sub">Same harness (computer-1) in its native Gemini mode: Neon acts through its own function calls (click, type, hotkey, drag and so on) instead of writing each action as JSON text, the format the runs above lost about 75% of their steps to. 3 runs per task, 1,500-step cap, no restarts (a run that crashes is stopped). First five tasks 2 Dec 09:38 UTC; the other 25 from 17:21 UTC: 18 more of the 25 above (v4r07 and v4r02 left out: Neon already solves them), five new tasks with about a third of the steel removed and no twin left (v6r01-v6r05, no model has run them), and r3 and t8. Tasks with a known drawing gap run their corrected instruction. A task <b>breaks Neon</b> when Neon solves at most 1 of its 3 runs. Cells: steps, then the score once graded.</div>
   <div class="cards" id="natcards"></div>
   <div class="bar" id="natbar"></div>
   <div class="tablewrap"><table id="natt"></table></div>
@@ -230,19 +230,24 @@ function render(d) {
   const n = d.gui_native;
   if (n) {
     const nph = n.phases || {}, nnot = nph["not started"] || 0;
-    const nlive = 15 - nnot - n.uploaded - n.terminated;
+    const nplan = n.planned || 15, nlive = nplan - nnot - n.uploaded - n.terminated;
     document.getElementById("natcards").innerHTML =
-      card(nlive, "native runs live") + card(n.solved_runs, "native runs solved") + card(n.terminated, "runs stopped after a crash") + card(money(n.cost), "native-mode spend");
-    bar(document.getElementById("natbar"), [[n.uploaded, "s-ok", "graded"], [nlive, "s-run", "live"], [n.terminated, "s-warn", "stopped after a crash"], [nnot, "s-wait", "not started"]], 15);
-    let nh = `<tr><th>Task</th><th>Sol</th><th>Opus 5.5</th><th>Argon</th><th>Neon, JSON mode</th><th>p1</th><th>p2</th><th>p3</th><th>Neon native solved</th></tr>`;
+      card(n.breaks ?? 0, "tasks that break Neon (solved ≤ 1 of 3)") + card(n.passes ?? 0, "tasks Neon solves (2-3 of 3)") + card(nlive, "native runs live") + card(n.solved_runs, "native runs solved") + card(n.terminated, "runs stopped after a crash") + card(money(n.cost), "native-mode spend");
+    bar(document.getElementById("natbar"), [[n.uploaded, "s-ok", "graded"], [nlive, "s-run", "live"], [n.terminated, "s-warn", "stopped after a crash"], [nnot, "s-wait", "not started"]], nplan);
+    let nh = `<tr><th>Task</th><th>Sol</th><th>Opus 5.5</th><th>Argon</th><th>Neon, JSON mode</th><th>p1</th><th>p2</th><th>p3</th><th>Neon native solved</th><th>Verdict</th></tr>`;
     for (const t of n.tasks) {
       const argon = t.ref["Gemini 4 Argon"] ?? t.ref["Gemini 4 Argon (1k steps)"];
       nh += `<tr><td>${esc(t.t)} <span class="fam">${esc(t.slug.replace(/_/g, " "))}</span></td>` +
         `<td class="num muted">${t.ref["GPT-6.1 Sol"] ?? "–"}</td><td class="num muted">${t.ref["Claude Opus 5.5"] ?? "–"}</td><td class="num muted">${argon ?? "–"}</td>` +
-        `<td class="num muted">${t.neon_json ?? "–"}</td>` + t.runs.map(r => `<td>${natCell(r)}</td>`).join("") + `<td class="num">${natSolved(t.neon)}</td></tr>`;
+        `<td class="num muted">${t.neon_json ?? "–"}</td>` + t.runs.map(r => `<td>${natCell(r)}</td>`).join("") + `<td class="num">${natSolved(t.neon)}</td><td>${natVerdict(t.verdict)}</td></tr>`;
     }
     document.getElementById("natt").innerHTML = nh;
   }
+}
+function natVerdict(v) {
+  if (v === "breaks") return `<div class="gr s-warn" title="Neon solved at most 1 of 3 graded runs">breaks Neon</div>`;
+  if (v === "passes") return `<div class="gr s-ok" title="Neon solved 2 or 3 of 3">Neon solves it</div>`;
+  return `<span class="muted">open</span>`;
 }
 function natSolved(v) {
   // "solved/graded" from the tracker: nothing to show until a run is graded; "x/3" once all three are
