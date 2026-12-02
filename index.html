@@ -239,10 +239,16 @@ function render(d) {
       const argon = t.ref["Gemini 4 Argon"] ?? t.ref["Gemini 4 Argon (1k steps)"];
       nh += `<tr><td>${esc(t.t)} <span class="fam">${esc(t.slug.replace(/_/g, " "))}</span></td>` +
         `<td class="num muted">${t.ref["GPT-6.1 Sol"] ?? "–"}</td><td class="num muted">${t.ref["Claude Opus 5.5"] ?? "–"}</td><td class="num muted">${argon ?? "–"}</td>` +
-        `<td class="num muted">${t.neon_json ?? "–"}</td>` + t.runs.map(r => `<td>${natCell(r)}</td>`).join("") + `<td class="num">${t.neon}</td></tr>`;
+        `<td class="num muted">${t.neon_json ?? "–"}</td>` + t.runs.map(r => `<td>${natCell(r)}</td>`).join("") + `<td class="num">${natSolved(t.neon)}</td></tr>`;
     }
     document.getElementById("natt").innerHTML = nh;
   }
+}
+function natSolved(v) {
+  // "solved/graded" from the tracker: nothing to show until a run is graded; "x/3" once all three are
+  const [a, b] = String(v ?? "0/0").split("/").map(Number);
+  if (!b) return "–";
+  return b >= 3 ? `${a}/3` : `${a} of ${b} graded`;
 }
 function natCell(r) {
   if (!r || r.phase === "not started") return `<div class="gr s-wait">–</div>`;
