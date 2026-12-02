@@ -80,13 +80,8 @@
   <div class="bar" id="lhxbar"></div>
   <div class="tablewrap"><table id="lhxt"></table></div>
 
-  <h2>GUI tasks: 25 rebuild tasks × 5 runs</h2>
-  <div class="sub">FreeCAD rebuild tasks where Gemini 4 Argon and the other models did worst. One VM per run, 1,500-step cap. Since 1 Dec 16:50 UTC each run pauses when it reaches 1,200 steps (owner's call); a paused run continues from the same step when resumed. Cells: steps, then the score once graded.</div>
-  <div class="cards" id="guicards"></div>
-  <div class="bar" id="guibar"></div>
-  <div class="tablewrap"><table id="guit"></table></div>
   <h2 id="nath">GUI tasks in native mode: 40 tasks × 3 runs</h2>
-  <div class="sub">Same harness (computer-1) in its native Gemini mode: Neon acts through its own function calls (click, type, hotkey, drag and so on) instead of writing each action as JSON text, the format the runs above lost about 75% of their steps to. 3 runs per task, 1,500-step cap, no restarts (a run that crashes is stopped). First five tasks 2 Dec 09:38 UTC; the other 25 from 17:21 UTC: 18 more of the 25 above (v4r07 and v4r02 left out: Neon already solves them), five new tasks with about a third of the steel removed and no twin left (v6r01-v6r05, no model has run them), and r3 and t8; then from 18:03 UTC ten more of the 53: six rebuild tasks (t12, t13, v7r02, v4r05, t10, r9) and the four design and change-order tasks other models solve least (d1, d3, v4e01, d2). Tasks with a known drawing gap run their corrected instruction. A task <b>breaks Neon</b> when Neon solves at most 1 of its 3 runs. Cells: steps, then the score once graded.</div>
+  <div class="sub">Same harness (computer-1) in its native Gemini mode: Neon acts through its own function calls (click, type, hotkey, drag and so on) instead of writing each action as JSON text, the format an earlier batch lost about 75% of its steps to. 3 runs per task, 1,500-step cap, no restarts (a run that crashes is stopped). First five tasks 2 Dec 09:38 UTC; the other 25 from 17:21 UTC: 18 more of the Neon batch's 25 rebuild tasks (v4r07 and v4r02 left out: Neon already solved them in the earlier JSON-mode runs), five new tasks with about a third of the steel removed and no twin left (v6r01-v6r05, no model has run them), and r3 and t8; then from 18:03 UTC ten more of the 53: six rebuild tasks (t12, t13, v7r02, v4r05, t10, r9) and the four design and change-order tasks other models solve least (d1, d3, v4e01, d2). Tasks with a known drawing gap run their corrected instruction. A task <b>breaks Neon</b> when Neon solves at most 1 of its 3 runs. Cells: steps, then the score once graded.</div>
   <div class="cards" id="natcards"></div>
   <div class="bar" id="natbar"></div>
   <div class="tablewrap"><table id="natt"></table></div>
@@ -137,15 +132,15 @@ function guiCell(r) {
 }
 function render(d) {
   document.getElementById("upd").textContent = `Updated ${new Date(d.updated).toUTCString().replace("GMT", "UTC")} (${ago(d.updated)})${d.final ? " · all runs finished" : ""}`;
-  const c = d.code, g = d.gui, cs = c.states || {};
+  const c = d.code, g = d.gui, gn = d.gui_native, cs = c.states || {};
   const running = (cs.running || 0) + (cs.starting || 0) + (cs.grading || 0);
   const graded = cs.graded || 0;
   document.getElementById("top").innerHTML =
     `<div class="card hl"><div class="v">${c.tasks_failed} / ${c.n_tasks}</div><div class="k">code tasks failed (≥3 of 5 not solved)</div></div>` +
-    `<div class="card hl"><div class="v">${g.tasks_failed} / ${g.n_tasks}</div><div class="k">GUI tasks failed (≥3 of 5 not solved)</div></div>` +
+    (gn ? `<div class="card hl"><div class="v">${gn.breaks ?? 0} / ${gn.tasks.length}</div><div class="k">GUI tasks that break Neon (native mode, solved ≤ 1 of 3)</div></div>` : "") +
     (d.lhn ? `<div class="card hl"><div class="v">${d.lhn.tasks_failed} / ${d.lhn.n_tasks}</div><div class="k">new long-horizon tasks failed${d.lhn.tasks_failed_regraded != null ? ` (re-graded: ${d.lhn.tasks_failed_regraded} / ${d.lhn.n_tasks})` : ""}</div></div>` : "") +
-    card(`${c.tasks_passed} · ${g.tasks_passed}`, "tasks passed (code · GUI)") + card(`${c.tasks_open} · ${g.tasks_open}`, "tasks still open (code · GUI)") +
-    card(`${graded} / ${c.planned}`, "code tries graded") + card(`${g.uploaded} / 125`, "GUI runs graded") +
+    card(`${c.tasks_passed} · ${gn ? gn.passes ?? 0 : "–"}`, "tasks passed (code · GUI)") + card(`${c.tasks_open} · ${gn ? gn.open ?? 0 : "–"}`, "tasks still open (code · GUI)") +
+    card(`${graded} / ${c.planned}`, "code tries graded") + card(gn ? `${gn.uploaded} / ${gn.planned}` : "–", "GUI runs graded (native mode)") +
     card(money(d.cost_total), "model spend so far") + card(d.final ? "done" : "running", "batch");
   document.getElementById("codecards").innerHTML =
     card(running, "code tries running") + card(c.solved_tries, "code tries solved") +
@@ -212,21 +207,6 @@ function render(d) {
     }
     document.getElementById("lhxt").innerHTML = xh;
   }
-  const ph = g.phases || {}, gnot = ph["not started"] || 0;
-  const grun = 125 - gnot - g.uploaded;
-  const gcrash = g.tasks.reduce((a, t) => a + t.runs.filter(r => (r.crashed || 0) > 0).length, 0);
-  document.getElementById("guicards").innerHTML =
-    card(grun, "GUI runs live") + card(g.solved_runs, "GUI runs solved") + card(gcrash, "runs with a restarted attempt") + card(money(g.cost), "GUI spend");
-  bar(document.getElementById("guibar"), [[g.uploaded, "s-ok", "graded"], [grun, "s-run", "live"], [gnot, "s-wait", "not started"]], 125);
-  const gref = ["GPT-6.1 Sol", "Claude Opus 5.5", "Gemini 4 Argon"];
-  let gh = `<tr><th>Task</th>${gref.map(n => `<th>${n.replace("Gemini 4 ", "").replace("Claude ", "").replace("GPT-6.1 ", "")}</th>`).join("")}<th>p1</th><th>p2</th><th>p3</th><th>p4</th><th>p5</th><th>Neon solved</th><th>Task verdict</th></tr>`;
-  for (const t of g.tasks) {
-    const argon = t.ref["Gemini 4 Argon"] ?? t.ref["Gemini 4 Argon (1k steps)"];
-    gh += `<tr><td>${esc(t.t)} <span class="fam">${esc(t.slug.replace(/_/g, " "))}</span></td>` +
-      `<td class="num muted">${t.ref["GPT-6.1 Sol"] ?? "–"}</td><td class="num muted">${t.ref["Claude Opus 5.5"] ?? "–"}</td><td class="num muted">${argon ?? "–"}</td>` +
-      t.runs.map(r => `<td>${guiCell(r)}</td>`).join("") + `<td class="num">${t.neon}</td><td>${vdCell(t)}</td></tr>`;
-  }
-  document.getElementById("guit").innerHTML = gh;
   const n = d.gui_native;
   if (n) {
     const nph = n.phases || {}, nnot = nph["not started"] || 0;
@@ -234,12 +214,12 @@ function render(d) {
     document.getElementById("natcards").innerHTML =
       card(n.breaks ?? 0, "tasks that break Neon (solved ≤ 1 of 3)") + card(n.passes ?? 0, "tasks Neon solves (2-3 of 3)") + card(nlive, "native runs live") + card(n.solved_runs, "native runs solved") + card(n.terminated, "runs stopped after a crash") + card(money(n.cost), "native-mode spend");
     bar(document.getElementById("natbar"), [[n.uploaded, "s-ok", "graded"], [nlive, "s-run", "live"], [n.terminated, "s-warn", "stopped after a crash"], [nnot, "s-wait", "not started"]], nplan);
-    let nh = `<tr><th>Task</th><th>Sol</th><th>Opus 5.5</th><th>Argon</th><th>Neon, JSON mode</th><th>p1</th><th>p2</th><th>p3</th><th>Neon native solved</th><th>Verdict</th></tr>`;
+    let nh = `<tr><th>Task</th><th>Sol</th><th>Opus 5.5</th><th>Argon</th><th>p1</th><th>p2</th><th>p3</th><th>Neon native solved</th><th>Verdict</th></tr>`;
     for (const t of n.tasks) {
       const argon = t.ref["Gemini 4 Argon"] ?? t.ref["Gemini 4 Argon (1k steps)"];
       nh += `<tr><td>${esc(t.t)} <span class="fam">${esc(t.slug.replace(/_/g, " "))}</span></td>` +
         `<td class="num muted">${t.ref["GPT-6.1 Sol"] ?? "–"}</td><td class="num muted">${t.ref["Claude Opus 5.5"] ?? "–"}</td><td class="num muted">${argon ?? "–"}</td>` +
-        `<td class="num muted">${t.neon_json ?? "–"}</td>` + t.runs.map(r => `<td>${natCell(r)}</td>`).join("") + `<td class="num">${natSolved(t.neon)}</td><td>${natVerdict(t.verdict)}</td></tr>`;
+        t.runs.map(r => `<td>${natCell(r)}</td>`).join("") + `<td class="num">${natSolved(t.neon)}</td><td>${natVerdict(t.verdict)}</td></tr>`;
     }
     document.getElementById("natt").innerHTML = nh;
   }
