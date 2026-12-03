@@ -81,7 +81,7 @@
   <div class="tablewrap"><table id="lhxt"></table></div>
 
   <h2 id="nath">GUI tasks in native mode: 45 tasks × 3 runs</h2>
-  <div class="sub">Same harness (computer-1) in its native Gemini mode: Neon acts through its own function calls (click, type, hotkey, drag and so on) instead of writing each action as JSON text, the format an earlier batch lost about 75% of its steps to. 3 runs per task, 1,500-step cap, no restarts (a run that crashes is stopped). First five tasks 2 Dec 09:38 UTC; the other 25 from 17:21 UTC: 18 more of the Neon batch's 25 rebuild tasks (v4r07 and v4r02 left out: Neon already solved them in the earlier JSON-mode runs), five new tasks with about a third of the steel removed and no twin left (v6r01-v6r05, no model has run them), and r3 and t8; then from 18:03 UTC ten more of the 53: six rebuild tasks (t12, t13, v7r02, v4r05, t10, r9) and the four design and change-order tasks other models solve least (d1, d3, v4e01, d2); from about 22:55 UTC five more change orders as a buffer (v4e03, e1, v4e08, v4e04, v4e07; 1,200-step cap). Tasks with a known drawing gap run their corrected instruction. A task <b>breaks Neon</b> when Neon solves at most 1 of its 3 runs. Cells: steps, then the score once graded.</div>
+  <div class="sub">Same harness (computer-1) in its native Gemini mode: Neon acts through its own function calls (click, type, hotkey, drag and so on) instead of writing each action as JSON text, the format an earlier batch lost about 75% of its steps to. 3 runs per task, 1,500-step cap, no restarts (a run that crashes is stopped). First five tasks 2 Dec 09:38 UTC; the other 25 from 17:21 UTC: 18 more of the Neon batch's 25 rebuild tasks (v4r07 and v4r02 left out: Neon already solved them in the earlier JSON-mode runs), five new tasks with about a third of the steel removed and no twin left (v6r01-v6r05, no model has run them), and r3 and t8; then from 18:03 UTC ten more of the 53: six rebuild tasks (t12, t13, v7r02, v4r05, t10, r9) and the four design and change-order tasks other models solve least (d1, d3, v4e01, d2); from about 22:55 UTC five more change orders as a buffer (v4e03, e1, v4e08, v4e04, v4e07; 1,200-step cap). Tasks with a known drawing gap run their corrected instruction. A task <b>breaks Neon</b> when Neon solves at most 1 of its 3 runs. Cells: steps, then the score once graded. A run that uses all its steps without finishing is a <b>step-limit error</b>: it is graded and packaged like any run, and counts as a failure whatever its saved model scores.</div>
   <div class="cards" id="natcards"></div>
   <div class="bar" id="natbar"></div>
   <div class="tablewrap"><table id="natt"></table></div>
@@ -212,7 +212,7 @@ function render(d) {
     const nph = n.phases || {}, nnot = nph["not started"] || 0;
     const nplan = n.planned || 15, nlive = nplan - nnot - n.uploaded - n.terminated;
     document.getElementById("natcards").innerHTML =
-      card(n.breaks ?? 0, "tasks that break Neon (solved ≤ 1 of 3)") + card(n.passes ?? 0, "tasks Neon solves (2-3 of 3)") + card(nlive, "native runs live") + card(n.solved_runs, "native runs solved") + card(n.terminated, "runs stopped after a crash") + card(money(n.cost), "native-mode spend");
+      card(n.breaks ?? 0, "tasks that break Neon (solved ≤ 1 of 3)") + card(n.passes ?? 0, "tasks Neon solves (2-3 of 3)") + card(nlive, "native runs live") + card(n.solved_runs, "native runs solved") + card(n.capped ?? 0, "runs that hit the step limit (errors, counted as failures)") + card(n.terminated, "runs stopped after a crash") + card(money(n.cost), "native-mode spend");
     bar(document.getElementById("natbar"), [[n.uploaded, "s-ok", "graded"], [nlive, "s-run", "live"], [n.terminated, "s-warn", "stopped after a crash"], [nnot, "s-wait", "not started"]], nplan);
     let nh = `<tr><th>Task</th><th>Sol</th><th>Opus 5.5</th><th>Argon</th><th>p1</th><th>p2</th><th>p3</th><th>Neon native solved</th><th>Verdict</th></tr>`;
     for (const t of n.tasks) {
@@ -235,13 +235,20 @@ function natSolved(v) {
   if (!b) return "–";
   return b >= 3 ? `${a}/3` : `${a} of ${b} graded`;
 }
+function capCell(r) {
+  // a run that used all its steps without finishing: an error that counts as a failure (owner, 3 Dec 2026); the grader's
+  // score of what it saved is shown for reference
+  const g = r.reward != null ? Number(r.reward).toFixed(2) : "–";
+  return `<div class="gr s-fail" title="error: hit the ${r.max_turns ?? 1500}-step limit without finishing; counted as a failure. Grader score of its saved model ${g}, ${r.steps} steps recorded, $${r.cost}">step limit · ${g}</div>`;
+}
 function natCell(r) {
   if (r && r.replaces) {   // an approved replacement run (pass 4) in the slot of a run stopped after a FreeCAD crash
-    const inner = r.phase === "not started" ? `<div class="gr s-wait">–</div>` : guiCell(r);
+    const inner = r.phase === "not started" ? `<div class="gr s-wait">–</div>` : (r.capped ? capCell(r) : guiCell(r));
     return `<div title="p${r.k}: replacement for p${r.replaces}, which stopped after a FreeCAD crash">${inner}<div class="muted" style="font-size:11px">p${r.k}, replaces p${r.replaces}</div></div>`;
   }
   if (!r || r.phase === "not started") return `<div class="gr s-wait">–</div>`;
   if (r.phase === "terminated") return `<div class="gr s-warn" title="the run crashed or stalled and was stopped (no restarts)">stopped · ${r.steps ?? 0}</div>`;
+  if (r.capped) return capCell(r);
   return guiCell(r);
 }
 async function load() {
